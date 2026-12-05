@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MWD 发货报表同步设计</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%231E4B8F'/%3E%3Crect x='3' y='4' width='10' height='2' fill='%23fff'/%3E%3Crect x='3' y='8' width='7' height='2' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --ink:#17202A; --ink2:#3C4A54; --muted:#6E7A80;
+    --paper:#F2F3F1; --panel:#FFFFFF; --line:#D5DAD6; --line2:#E7EAE6;
+    --blue:#1E4B8F; --blue-soft:#E6EDF8;
+    --amber:#9A6406; --amber-soft:#FBF1D6;
+    --red:#9C2B21; --red-soft:#F7E5E2;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+    --serif:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  }
+  .sheet,header,section,figure,table,th,td,footer,.step,.nt,ol.rules li{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14.5px;line-height:1.78;-webkit-font-smoothing:antialiased}
+  .sheet{max-width:800px;margin:0 auto;background:var(--panel);padding:52px 56px 64px;min-height:100vh}
+
+  /* 页眉 */
+  header{border-bottom:2px solid var(--ink);padding-bottom:14px;margin-bottom:6px}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+  h1{font-family:var(--serif);font-size:27px;font-weight:600;letter-spacing:.01em;margin:10px 0 4px;line-height:1.3}
+  .sub{font-size:13px;color:var(--muted)}
+  .meta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted);padding:8px 0 0}
+
+  /* 摘要 */
+  .lede{margin:24px 0 8px;font-size:15px;line-height:1.85;color:var(--ink2)}
+  .lede b{color:var(--ink);font-weight:600}
+
+  /* 章节 */
+  section{margin-top:38px}
+  .hd{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:16px}
+  .no{font-family:var(--mono);font-size:11px;color:var(--blue);letter-spacing:.06em}
+  h2{font-family:var(--serif);font-size:16.5px;font-weight:600;margin:0;letter-spacing:.02em}
+  .hd .note{margin-left:auto;font-size:12px;color:var(--muted)}
+
+  p{margin:0 0 12px}
+  p:last-child{margin-bottom:0}
+
+  /* 图 */
+  figure{margin:0}
+  .flow{background:#fff;border:1px solid var(--line2);padding:16px 10px 8px;text-align:center}
+  .flow svg{width:100%;max-width:600px;height:auto}
+  figcaption{font-size:12px;color:var(--muted);margin-top:9px;line-height:1.7}
+
+  /* 表 */
+  section > table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px}
+  section > table th{font-family:var(--mono);font-size:10.5px;font-weight:500;letter-spacing:.1em;color:var(--muted);text-align:left;padding:0 10px 7px 0;border-bottom:1px solid var(--ink);text-transform:uppercase}
+  section > table td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line2);vertical-align:top;line-height:1.62}
+  section > table tr:last-child td{border-bottom:none}
+  section > table td:first-child,section > table th:first-child{padding-left:0}
+  .mono{font-family:var(--mono);font-size:12.5px}
+  .dim{color:var(--muted)}
+  .tag{display:inline-block;font-family:var(--mono);font-size:11px;padding:1px 6px;border:1px solid;line-height:1.6}
+  .t-sync{color:var(--blue);border-color:#B9CAE6;background:var(--blue-soft)}
+  .t-auto{color:#5A4A2E;border-color:#D8C9A6;background:#F6F0E0}
+  .t-calc{color:#2F4A3B;border-color:#B9CDBD;background:#E8F0E8}
+  .t-man{color:#55484A;border-color:#D6C7C7;background:#F4EBEB}
+  .n{font-family:var(--mono);font-size:12px;color:var(--blue)}
+
+  /* 通知块 */
+  .nt{border-left:2px solid var(--amber);padding:2px 0 2px 14px;margin:0}
+  .nt p{margin:0 0 6px}
+
+  /* 口径清单 */
+  ol.rules{margin:0;padding-left:0;list-style:none;counter-reset:r}
+  ol.rules li{counter-increment:r;position:relative;padding:7px 0 7px 34px;border-bottom:1px solid var(--line2);font-size:14px;line-height:1.7}
+  ol.rules li:last-child{border-bottom:none}
+  ol.rules li::before{content:counter(r,decimal-leading-zero);position:absolute;left:0;top:7px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+  ol.rules b{font-weight:600}
+
+  /* 模版 */
+  h3.sub{font-family:var(--serif);font-size:14px;font-weight:600;margin:20px 0 9px;letter-spacing:.02em;display:flex;align-items:baseline;gap:9px}
+  h3.sub em{font-style:normal;font-family:var(--mono);font-size:10.5px;font-weight:400;color:var(--muted);letter-spacing:.08em}
+  pre.tpl{margin:0;background:#FAFBFA;border:1px solid var(--line2);padding:15px 17px;font-family:var(--mono),"PingFang SC",monospace;font-size:12.5px;line-height:1.85;white-space:pre-wrap;word-break:break-word;color:var(--ink2);overflow-x:auto}
+  pre.tpl b{color:var(--ink);font-weight:600}
+  pre.tpl i{font-style:normal;color:var(--muted)}
+
+  /* 步骤 */
+  .steps{display:grid;gap:0;border-top:1px solid var(--ink)}
+  .step{display:grid;grid-template-columns:34px 1fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line2)}
+  .step .i{font-family:var(--mono);font-size:11px;color:var(--blue);padding-top:3px}
+  .step .t{font-weight:600;font-size:14px}
+  .step .d{font-size:13px;color:var(--ink2);line-height:1.65}
+  .step .d em{font-style:normal;font-family:var(--mono);font-size:12px;background:#F0F2EF;padding:1px 4px;color:var(--ink)}
+
+  footer{margin-top:44px;padding-top:12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);font-family:var(--mono);display:flex;justify-content:space-between;gap:12px}
+
+  @media (max-width:760px){
+    .sheet{padding:30px 20px 44px}
+    h1{font-size:21px}
+    .lede{font-size:14px}
+    table{font-size:12.5px}
+    section > table th{font-size:10px}
+    section > table td{padding:8px 6px 8px 0}
+    .step{grid-template-columns:26px 1fr}
+    footer{flex-direction:column;gap:4px}
+  }
+  @page{size:A4;margin:16mm 14mm}
+  @media print{
+    body{background:#fff}
+    .sheet{max-width:none;padding:0}
+    section{break-inside:auto}
+    figure,table,.steps{break-inside:avoid}
+    .hd{break-after:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header>
+    <div class="kicker">Logistics · Order Sync</div>
+    <h1>MWD 发货报表同步设计</h1>
+    <div class="sub">A 表（电子表格，物流维护）→ B 表（多维表格，跟进台账）</div>
+    <div class="meta"><span>v3 · 精简版</span><span>2026-12-05</span></div>
+  </header>
+
+  <p class="lede">物流同事在 A 里改，B 每轮自动跟进。<b>B 只认两个信号</b>——跟踪号首次出现、状态离开「已下单」，其余字段照抄，人工填的 5 列永远不动。跟踪号和状态的变动每轮推一次；到期还没动的单<b>每天 08:50 汇总一次</b>。三类变动合并成一条消息发给负责人。</p>
+
+  <!-- ===== 01 流程图 ===== -->
+  <section>
+    <div class="hd"><span class="no">01</span><h2>主流程</h2><span class="note">同步 37 轮 · 异常每天 08:50</span></div>
+    <figure>
+      <div class="flow" style="padding:18px 20px;text-align:left">
+        <p style="margin:0">流程图在 <a href="MWD发货同步流程.md">MWD发货同步流程.md</a>，用 Mermaid 画成两张图。①② 跟每一轮同步；③ 单独定时，每天 08:50 通知一次。</p>
+      </div>
+      <figcaption>①② 每轮都查。③ 不从「本轮对齐完成」分支出去，只在每天 08:50 发一次。08:50 若同时有 ①②，与 ③ 合成同一条消息。只有「是」分支会产生通知，否则这一单静默跳过。</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===== 02 字段 ===== -->
+  <section>
+    <div class="hd"><span class="no">02</span><h2>B 表字段：谁写什么</h2><span class="note">23 个字段</span></div>
+    <table>
+      <colgroup><col style="width:23%"><col style="width:52%"><col style="width:25%"></colgroup>
+      <thead><tr><th>分组</th><th>字段</th><th>写入方</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><span class="tag t-sync">同步 · 12</span></td>
+          <td class="mono">销售单号 / 订单号 / 跟踪号 / 下单时间 / 出货仓库 / 客户邮编 / 订单类型 / 服务类型 / 预估费用 / 预估时效 / 预约提货时间 / 状态</td>
+          <td>每轮从 A 覆盖</td>
+        </tr>
+        <tr>
+          <td><span class="tag t-auto">自动 · 1</span></td>
+          <td class="mono">创建日期</td>
+          <td>跟踪号首次落值时写一次</td>
+        </tr>
+        <tr>
+          <td><span class="tag t-calc">公式 · 5</span></td>
+          <td class="mono">提货时间 / 标准状态（已下单/非已下单） / 是否异常（是/否） / 超期天数 / 邮件正文</td>
+          <td>表格自己算，不写值</td>
+        </tr>
+        <tr>
+          <td><span class="tag t-man">人工 · 5</span></td>
+          <td class="mono">负责人 / TK-Link / 客户已联系（是/否） / 备注 / 异常说明</td>
+          <td>只由人改，同步永不覆盖</td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="margin-top:14px;font-size:13px;color:var(--muted)">括号里是选项字段的取值，建表时按「单选」落，不要在单元格里自由输入——一旦有人手打「已完成」这种新值，公式就认不出来了。</p>
+    <p style="font-size:13px;color:var(--muted)">同步层只写「同步」这一列组。这条边界是整套方案唯一的硬规矩——A 表里没有负责人、没有联系记录，一旦允许覆盖，人工跟进的内容每 20 分钟就被抹一次。</p>
+  </section>
+
+
+  <!-- ===== 03 视图 ===== -->
+  <section>
+    <div class="hd"><span class="no">03</span><h2>B 表视图</h2><span class="note">5 个 · 跟进用</span></div>
+    <p style="margin:0 0 14px;font-size:14px;color:var(--ink2)">视图只做筛选，不改字段、不另设排序。行序跟 A 表一致（同步按 A 的行序写入 / 更新）。同步与通知不依赖视图。</p>
+    <table>
+      <colgroup><col style="width:18%"><col style="width:42%"><col style="width:40%"></colgroup>
+      <thead><tr><th>视图</th><th>筛选</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>异常订单</b></td>
+          <td class="mono">是否异常 = 是</td>
+          <td>到期仍「已下单」的单。对应每天 08:50 的 ③。</td>
+        </tr>
+        <tr>
+          <td><b>待跟踪</b></td>
+          <td class="mono">跟踪号为空<br>且 标准状态 = 已下单</td>
+          <td>还没出跟踪号的单。等物流回填；跟踪号首次落值后会进「待提货」，并触发 ①。</td>
+        </tr>
+        <tr>
+          <td><b>待提货</b></td>
+          <td class="mono">跟踪号不为空<br>且 标准状态 = 已下单<br>且 是否异常 = 否</td>
+          <td>已有跟踪号、未到期、仍「已下单」。到期当天会进「异常订单」。</td>
+        </tr>
+        <tr>
+          <td><b>在途·已提货</b></td>
+          <td class="mono">标准状态 = 非已下单</td>
+          <td>状态已离开「已下单」。跟进收尾、查 TK-Link；刚离开时会触发 ②。</td>
+        </tr>
+        <tr>
+          <td><b>全部</b></td>
+          <td class="dim">无筛选</td>
+          <td>对账、搜单、排查同步漏写。不作为日常主入口。</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="nt" style="margin-top:16px">
+      <p><b>行序：</b>所有视图默认不排序，保持与 A 表相同的顺序。</p>
+      <p><b>互斥关系：</b>在「已下单」里，一单只落在「待跟踪 / 待提货 / 异常订单」其中一个；离开「已下单」后只出现在「在途·已提货」。「全部」是横切，可与上面重叠。</p>
+      <p><b>建议展示列：</b>各视图默认露出 销售单号 / 跟踪号 / 状态 / 创建日期 / 提货时间 / 是否异常 / 超期天数 / 负责人 / 客户已联系 / 备注。异常订单再加 异常说明；在途·已提货再加 TK-Link。</p>
+      <p><b>建表顺序：</b>先建「全部」，确认字段与公式无误后再复制出其余 4 个，只改筛选，避免重复配列。</p>
+    </div>
+  </section>
+
+  <!-- ===== 04 时刻表 ===== -->
+  <section>
+    <div class="hd"><span class="no">04</span><h2>同步时刻表</h2><span class="note">每天 37 轮</span></div>
+    <table>
+      <colgroup><col style="width:30%"><col style="width:40%"><col style="width:30%"></colgroup>
+      <thead><tr><th>时段</th><th>频率</th><th>轮次</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">08:50</td><td>固定一次</td><td>1</td></tr>
+        <tr><td class="mono">09:00 – 18:40</td><td>每 20 分钟</td><td>30</td></tr>
+        <tr><td class="mono">19:00 – 23:00</td><td>每小时整点</td><td>5</td></tr>
+        <tr><td class="mono">23:45</td><td>固定一次（日终对账）</td><td>1</td></tr>
+        <tr><td colspan="2" style="border-top:1px solid var(--line);font-weight:600">合计</td><td style="border-top:1px solid var(--line);font-family:var(--mono);font-weight:600">37</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:14px;font-size:13px;color:var(--muted)">19:00 只算「每小时」那一档，不再按 20 分钟跑，避免同一分钟双触发。四条规则对应四个 cron 表达式。</p>
+    <p style="font-size:13px;color:var(--muted)"><b>08:50 这轮多干两件事</b>：先出一次当天异常清单（③），再给一天做开头。23:45 这轮只做收尾对账，不发异常。</p>
+  </section>
+
+  <!-- ===== 05 通知 ===== -->
+  <section>
+    <div class="hd"><span class="no">05</span><h2>三类必发 + 一条合并规则</h2><span class="note">其余情况静默</span></div>
+    <table>
+      <colgroup><col style="width:6%"><col style="width:15%"><col style="width:33%"><col style="width:46%"></colgroup>
+      <thead><tr><th></th><th>频率</th><th>什么时候发</th><th>消息里带什么</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><span class="n">①</span></td>
+          <td>每轮</td>
+          <td>A 新增一张带跟踪号的单，<br>或已有单的跟踪号首次落值</td>
+          <td class="mono">销售单号 / 订单号 / 跟踪号 / 创建日期 / 提货时间</td>
+        </tr>
+        <tr>
+          <td><span class="n">②</span></td>
+          <td>每轮</td>
+          <td>状态从「已下单」变成其他</td>
+          <td class="mono">销售单号 / 旧状态 → 新状态 / 变动时间</td>
+        </tr>
+        <tr>
+          <td><span class="n">③</span></td>
+          <td><b>每天 08:50</b><br>一次</td>
+          <td>提货时间 ≤ 今天，<br>状态仍是「已下单」</td>
+          <td class="mono">销售单号 / 提货时间 / 超期天数 / 当前状态</td>
+        </tr>
+        <tr>
+          <td class="dim">—</td>
+          <td class="dim">—</td>
+          <td class="dim">其他字段的普通变化（费用、仓库、邮编）</td>
+          <td class="dim">只更新字段，不发消息</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="nt" style="margin-top:16px">
+      <p><b>合并规则：</b>同一轮里命中的订单合成一条消息，按 ①②③ 分段列出，不发多条。③ 只在 08:50 出现，其余 36 轮里不会有这一段。</p>
+      <p><b>静默规则：</b>一轮下来没有任何变更，就什么都不发。省掉「本轮无变化」这种噪音。</p>
+      <p><b>为什么异常按天：</b>「超期 2 天」这种事实一天只变一次，每 20 分钟提醒一遍只会让人关掉通知。</p>
+    </div>
+  </section>
+
+  <!-- ===== 06 模版 ===== -->
+  <section>
+    <div class="hd"><span class="no">06</span><h2>两类模版</h2><span class="note">可直接照抄</span></div>
+
+    <h3 class="sub">通知模版 <em>飞书消息 · 一轮一条</em></h3>
+    <pre class="tpl">【MWD 发货 · 12/05 08:50】
+
+<b>① 新单 / 跟踪号落值（2 单）</b>
+· #VERNAL-US47778｜7003320｜000300077803
+  创建日期 12/05，提货时间 12/08
+· #VERNAL-US47781｜7003324｜000300077822
+  创建日期 12/05，提货时间 12/08
+
+<b>② 状态离开「已下单」（1 单）</b>
+· #VERNAL-US47780｜预约12.8派送
+  原状态：已下单
+
+<b>③ 到提货时间仍「已下单」（2 单）</b>
+· #VERNAL-US47790｜提货时间 12/05｜超期 2 天
+· #VERNAL-US47791｜提货时间 12/06｜超期 1 天
+
+<i>共处理 42 单，变动 5 单。</i></pre>
+    <p style="margin-top:10px;font-size:13px;color:var(--muted)">③ 那一段只在 08:50 出现；① ② 有就写，没有就整段省略，不写「无」。末尾那行是给人确认「系统今天确实跑过」用的。</p>
+
+    <h3 class="sub">邮件模版 <em>单条订单 · 正文纯文本</em></h3>
+    <pre class="tpl">主题：【MWD 发货通知】{销售单号} / {订单号}
+
+订单信息
+销售单号：{销售单号}
+订单号：{订单号}
+跟踪号：{跟踪号}
+下单时间：{下单时间}
+出货仓库：{出货仓库}
+客户邮编：{客户邮编}
+订单类型：{订单类型}
+服务类型：{服务类型}
+预估费用：{预估费用}
+预估时效：{预估时效}
+预约提货时间：{预约提货时间}
+当前状态：{状态}
+
+跟进信息
+创建日期：{创建日期}
+提货时间：{提货时间}
+负责人：{负责人}
+备注：{备注}</pre>
+    <p style="margin-top:10px;font-size:13px;color:var(--muted)">飞书这边只用公式把这段正文拼进「邮件正文」字段，一行一单；实际发送交给外部邮件系统。字段没填就留空，不要把 <span class="mono">{占位符}</span> 直接发出去。</p>
+  </section>
+
+  <!-- ===== 07 口径 ===== -->
+  <section>
+    <div class="hd"><span class="no">07</span><h2>已定口径</h2><span class="note">本期不再变更</span></div>
+    <ol class="rules">
+      <li>主键只用<b>销售单号</b>。订单号、跟踪号都可能为空，不能做键。</li>
+      <li><b>创建日期</b> = 跟踪号首次落值那天，只写一次。本期不处理换号、改号。</li>
+      <li><b>提货时间</b> = 创建日期 + 3 自然日，公式算，不手工填；创建日期为空它就为空。</li>
+      <li><b>状态只分两类</b>：「已下单」与「非已下单」。空值按「已下单」算——宁可误报，不漏判。</li>
+      <li><b>异常</b> = 提货时间 ≤ 今天 且 仍是「已下单」。到期当天 08:50 报出来，<b>一天只报一次</b>。</li>
+      <li>人工 5 列<b>同步永不覆盖</b>，这是 B 能长期用下去的前提。</li>
+      <li>普通字段变动<b>只更新不通知</b>。</li>
+      <li>通知只发「负责人」，本期不区分具体的人，也不分渠道。</li>
+    </ol>
+  </section>
+
+  <!-- ===== 08 落地 ===== -->
+  <section>
+    <div class="hd"><span class="no">08</span><h2>落地三步</h2></div>
+    <div class="steps">
+      <div class="step">
+        <div class="i">01</div>
+        <div>
+          <div class="t">建 B 表结构</div>
+          <div class="d">23 个字段按 02 节落位；5 个视图按 03 节只配筛选、不排序：<em>异常订单</em>、<em>待跟踪</em>、<em>待提货</em>、<em>在途·已提货</em>、<em>全部</em>。</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="i">02</div>
+        <div>
+          <div class="t">接定时同步</div>
+          <div class="d">按 04 节配四条定时规则，读 A 全表 → 按销售单号比对 → 只写「同步」字段组，同时记每条变更的旧值。</div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="i">03</div>
+        <div>
+          <div class="t">开提醒，一条一条开</div>
+          <div class="d">先只开 ①，跑一天确认创建日期没被重复刷；再开 ②、③。③ 只在 08:50 触发，上线后第一个早上就能看到第一份异常清单。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>MWD 发货报表同步 · 设计说明</span>
+    <span>flowchart: mermaid</span>
+  </footer>
+
+</div>
+</body>
+</html>
