@@ -4,28 +4,28 @@
 
 09:30 这一轮若同时有 ①②，与 ③ 合成同一条消息；14:30 只有 ①②。只有「是」分支产生通知，否则这一单静默跳过。
 
-读 A 时先过滤：**订单类型 =「红人订单」的整单忽略**，不新建、不更新、不进 ①②③。
+读 A 时先过滤：**Order Type =「Influencer Order」的整单忽略**，不新建、不更新、不进 ①②③。
 
 ## 每轮同步
 
-每天 2 轮：09:30、14:30。这一路只处理跟踪号和状态。
+每天 2 轮：09:30、14:30。这一路只处理 Tracking No. and Status。
 
 ```mermaid
 flowchart TD
   T(["定时触发<br/>每天 09:30 / 14:30"]):::term
   A["A · MWD 发货报表<br/>飞书电子表格 · 物流维护"]:::src
   R["读取 A 全表"]:::act
-  F{"订单类型<br/>= 红人订单？"}:::dec
+  F{"Order Type<br/>= Influencer Order?"}:::dec
   SKIP["忽略本单<br/>不写 B · 不通知"]:::skip
   D{"B 里有这张单？"}:::dec
   N["新增一行<br/>写 8 个同步字段<br/>7 个人工字段留空"]:::act
   U["覆盖白名单字段<br/>人工字段一律不碰"]:::act
   J["本轮对齐完成"]:::dec
 
-  K{"跟踪号<br/>空 → 有值？"}:::dec
-  KD["① 创建日期 = 同步当天<br/>提货时间自动 +3 天"]:::act
+  K{"Tracking No.<br/>empty → filled?"}:::dec
+  KD["① Create Date = sync day<br/>Pickup Date = +3 days"]:::act
 
-  SV{"状态<br/>已下单 → 非已下单？"}:::dec
+  SV{"Status<br/>Ordered → Not Ordered?"}:::dec
   SVD["② 记状态变更日志<br/>旧值 / 新值 / 时间"]:::act
 
   MG["①② 合成一条消息<br/>无变动不发"]:::noti
@@ -35,14 +35,14 @@ flowchart TD
   T --> R
   A --> R
   R --> F
-  F -- 是 --> SKIP
-  F -- 否 --> D
-  D -- 否 --> N --> J
-  D -- 是 --> U --> J
+  F -- Yes --> SKIP
+  F -- No --> D
+  D -- No --> N --> J
+  D -- Yes --> U --> J
   J --> K
-  K -- 是 --> KD --> MG
+  K -- Yes --> KD --> MG
   J --> SV
-  SV -- 是 --> SVD --> MG
+  SV -- Yes --> SVD --> MG
   MG --> LG --> E
 
   classDef term fill:#E4EFE5,stroke:#346B47,color:#21422B,stroke-width:1px
@@ -55,18 +55,18 @@ flowchart TD
 
 ## 异常通知
 
-只在每天 09:30 跑一次。不从「本轮对齐完成」分支出去，14:30 不查、不发。异常扫描只看 B 里已同步的单（红人订单本来就不会进 B）。
+只在每天 09:30 跑一次。不从「本轮对齐完成」分支出去，14:30 不查、不发。异常扫描只看 B 里已同步的单（Influencer Order本来就不会进 B）。
 
 ```mermaid
 flowchart TD
   EX0(["每天 09:30<br/>只通知这一次"]):::term
-  EXS["扫描 B<br/>提货时间已到期的单"]:::act
-  EX{"提货时间 ≤ 今天<br/>且 仍为已下单？"}:::dec
-  EXD["③ 标记异常<br/>超期天数 = 今天 − 提货时间"]:::bad
+  EXS["Scan B<br/>Pickup Date due"]:::act
+  EX{"Pickup Date ≤ today<br/>and still Ordered?"}:::dec
+  EXD["③ mark abnormal<br/>Overdue Days = today − Pickup Date"]:::bad
   EXM["并入 09:30 这一条消息<br/>当天不再重复"]:::noti
 
   EX0 --> EXS --> EX
-  EX -- 是 --> EXD --> EXM
+  EX -- Yes --> EXD --> EXM
 
   classDef term fill:#E4EFE5,stroke:#346B47,color:#21422B,stroke-width:1px
   classDef act fill:#FFFFFF,stroke:#B9C2BD,color:#17202A,stroke-width:1px
